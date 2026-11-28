@@ -1,0 +1,35 @@
+name: Source integrity QA
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check Python and notebook source syntax (no notebook execution)
+        run: |
+          python - <<'PY'
+          import ast, json, pathlib, tokenize
+          count = 0
+          for p in pathlib.Path('.').rglob('*'):
+              if any(x in p.parts for x in ('.git', '.venv', '__pycache__', '.ipynb_checkpoints')):
+                  continue
+              if p.suffix == '.py':
+                  with tokenize.open(p) as f:
+                      ast.parse(f.read(), filename=str(p))
+                  count += 1
+              elif p.suffix == '.ipynb':
+                  d = json.loads(p.read_text(encoding='utf-8-sig'))
+                  assert isinstance(d.get('cells'), list), str(p)
+                  count += 1
+          assert count > 0
+          print(f'Validated {count} source files; no model or notebook execution.')
+          PY
